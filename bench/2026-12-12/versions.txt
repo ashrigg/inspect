@@ -1,0 +1,8 @@
+date 2026-12-12T17:08:13Z
+host 8 CPUs, 31 GB, Ubuntu 24.04.5 LTS, kernel 7.0.0-1021-gcp
+ashrigg-inspect 0.5.0
+sha256 e1a5ea008847540fdc6bb7fc7a7451ceb6a5299f3f7639553ee06f91c0994c04
+syft 1.57.2
+grype 0.122.1
+trivy 0.77.0
+done 2026-12-12T18:47:20Z
