@@ -55,9 +55,12 @@ inputs:
     default: "true"
   version:
     description: >
-      Release of ashrigg-inspect to download (a tag such as v1.0.0), its archive's
-      SHA-256 checked against the release's SHA256SUMS.
-    required: true
+      Release of ashrigg-inspect to download (a tag such as v1.0.1, or `latest`,
+      the newest release that is not a pre-release), its archive's SHA-256
+      checked against the release's SHA256SUMS. Empty: the release the action's
+      ref names (`@v1.0.1` that release, `@v1` the highest v1 release that is not
+      a pre-release); for any other ref, or a local `uses: ./`, `latest`.
+    default: ""
   release-token:
     description: Token that can read the releases of the action's repository.
     default: ${{ github.token }}
@@ -74,13 +77,49 @@ runs:
         VERSION: ${{ inputs.version }}
         # Empty for a local action (`uses: ./...`): then this repository.
         ACTION_REPOSITORY: ${{ github.action_repository }}
+        ACTION_PATH: ${{ github.action_path }}
         GH_TOKEN: ${{ inputs.release-token }}
       run: |
         bin="$RUNNER_TEMP/ashrigg-inspect-bin"
         mkdir -p "$bin"
+        # The action's own repository and ref, from where the runner put it
+        # (`_actions/OWNER/REPO/REF/...`): `github.action_repository` and
+        # `action_ref` can be empty in a composite action's steps. A local
+        # `uses: ./...` has neither: the caller's repository.
+        repo= ref=
+        case "$ACTION_PATH" in
+          */_actions/*/*/*)
+            rest=${ACTION_PATH#*/_actions/}
+            repo=$(printf '%s' "$rest" | cut -d/ -f1-2)
+            ref=$(printf '%s' "$rest" | cut -d/ -f3)
+            ;;
+        esac
+        repo=${repo:-${ACTION_REPOSITORY:-$GITHUB_REPOSITORY}}
+        if [ -n "$VERSION" ] && { ! [[ $VERSION =~ ^[A-Za-z0-9._+-]+$ ]] || [ "$VERSION" = source ]; }; then
+          echo "::error::The version input is a release tag such as v1.0.1, or latest"; exit 1
+        fi
         if [ -z "$VERSION" ]; then
-          echo "::error::Set the version input to a release tag, such as v1.0.0"; exit 1
-        else
+          if [[ $ref =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then VERSION=$ref
+          elif [[ $ref =~ ^v[0-9]+$ ]]; then VERSION=major:$ref
+          else VERSION=latest
+          fi
+        fi
+        # The downloads' rule (as ashrigg-inspect's own): 5 tries, 1, 2, 4
+        # and 8 s apart, again only after a 429, a 5xx or a broken
+        # connection; any other 4xx (no such release) is the answer. A
+        # failed try's output (gh prints an error's JSON body) is dropped.
+        again() {
+          local try=1 out="$RUNNER_TEMP/ashrigg-inspect-gh.out" err="$RUNNER_TEMP/ashrigg-inspect-gh.err"
+          while :; do
+            if "$@" > "$out" 2> "$err"; then cat "$err" >&2; cat "$out"; return 0; fi
+            cat "$err" >&2
+            if [ "$try" -ge 5 ] || { grep -qE 'HTTP 4[0-9][0-9]|release not found|no assets match' "$err" && ! grep -q 'HTTP 429' "$err"; }; then return 1; fi
+            echo "Trying again in $((1 << (try - 1))) s" >&2
+            sleep $((1 << (try - 1)))
+            try=$((try + 1))
+          done
+        }
+        if [ "$VERSION" != source ]; then
           case "$(uname -s)-$(uname -m)" in
             Linux-x86_64) target=x86_64-unknown-linux-musl ;;
             Linux-aarch64) target=aarch64-unknown-linux-musl ;;
@@ -90,8 +129,31 @@ runs:
           esac
           release="$RUNNER_TEMP/ashrigg-inspect-release"
           rm -rf "$release" && mkdir -p "$release"
-          gh release download "$VERSION" -R "${ACTION_REPOSITORY:-$GITHUB_REPOSITORY}" -p "ashrigg-inspect-*-$target.tar.gz" -p SHA256SUMS -D "$release"
-          archive=$(cd "$release" && ls ashrigg-inspect-*-"$target".tar.gz)
+          case "$VERSION" in
+            latest)
+              # GitHub's latest release: never a pre-release or a draft.
+              tag=$(again gh api "repos/$repo/releases/latest" --jq .tag_name) \
+                || { echo "::error::$repo has no release that is not a pre-release (or it cannot be read: a private repository's releases need a release-token that can read it)"; exit 1; }
+              ;;
+            major:*)
+              # `@v1`: the highest v1.x.y that is not a pre-release or a
+              # draft, by its numbers (not by date: a later 1.0.x backport
+              # does not win over 1.1.0).
+              prefix="${VERSION#major:}."
+              tag=$(again gh api "repos/$repo/releases?per_page=100" --jq '[.[] | select((.prerelease or .draft) | not) | .tag_name | select(startswith("'"$prefix"'"))] | sort_by(ltrimstr("v") | split(".") | map(tonumber? // 0)) | last // empty') \
+                || { echo "::error::Cannot list the releases of $repo (a private repository's releases need a release-token that can read it)"; exit 1; }
+              [ -n "$tag" ] || { echo "::error::$repo has no release in ${prefix%.} that is not a pre-release: name one in the action's version input"; exit 1; }
+              ;;
+            *)
+              tag=$(again gh api "repos/$repo/releases/tags/$VERSION" --jq .tag_name) \
+                || { echo "::error::$repo has no release $VERSION (or it cannot be read: a private repository's releases need a release-token that can read it)"; exit 1; }
+              ;;
+          esac
+          echo "ashrigg-inspect $tag from $repo"
+          again gh release download "$tag" -R "$repo" -p "ashrigg-inspect-*-$target.tar.gz" -p SHA256SUMS -D "$release" --clobber \
+            || { echo "::error::Cannot download the $target archive and SHA256SUMS of $repo's release $tag"; exit 1; }
+          [ -f "$release/SHA256SUMS" ] || { echo "::error::$repo's release $tag has no SHA256SUMS"; exit 1; }
+          archive=$(cd "$release" && ls ashrigg-inspect-*-"$target".tar.gz 2> /dev/null) || { echo "::error::$repo's release $tag has no archive for $target"; exit 1; }
           sums=$(grep -E "^[0-9a-f]{64}  $archive\$" "$release/SHA256SUMS") || { echo "::error::$archive is not in the release's SHA256SUMS"; exit 1; }
           # Compared by hand, not `sha256sum -c -`: macOS's own sha256sum
           # (BSD's) is not GNU's, and macOS before 15 has only shasum.

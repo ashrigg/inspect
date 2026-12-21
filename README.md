@@ -30,7 +30,6 @@ jobs:
       - id: audit
         uses: ashrigg/inspect@v1
         with:
-          version: v1.0.0
           fail-on: high
       - if: always() && steps.audit.outputs.passed != ''
         uses: github/codeql-action/upload-sarif@v4
@@ -49,7 +48,6 @@ and never printed.
       - id: check
         uses: ashrigg/inspect@v1
         with:
-          version: v1.0.0
           mode: check
           license: ${{ secrets.ASHRIGG_INSPECT_LICENSE }}
 ```
@@ -80,7 +78,7 @@ is never printed, in the log or in SARIF.
 
 | Input | Default | What |
 | :--- | :--- | :--- |
-| `version` | (required) | The Ashrigg Inspect release to run, such as `v1.0.0`. Its archive is checked against the release's `SHA256SUMS`. |
+| `version` | | The Ashrigg Inspect release to run: a tag such as `v1.0.1`, or `latest` (the newest release that is not a pre-release). Empty: the release the Action's ref names (`@v1.0.1` that release, `@v1` the highest v1 release that is not a pre-release; any other ref, `latest`). Its archive is checked against the release's `SHA256SUMS`. |
 | `mode` | `audit` | `audit` (free, no license): the known vulnerabilities, failing at `fail-on`'s level. `check` (Starter and above): the policy check. |
 | `target` | `.` | What to audit or check: a directory, `oci:PATH`, an image reference, or an SBOM file. |
 | `fail-on` | `high` | Audit: fail at a finding of this level or above (`unknown`, `low`, `medium`, `high`, `critical`, `malicious`); empty only reports. |
