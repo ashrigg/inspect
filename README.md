@@ -37,6 +37,20 @@ jobs:
           sarif_file: ashrigg-inspect.sarif
 ```
 
+## Pin the Action to a commit
+
+A commit of this Action names the Ashrigg Inspect release it runs and
+holds the SHA-256 of that release's archives. So a full commit after the
+`@` fixes both the Action and the binary, and a download that differs is
+refused. Put the version in a comment, as `# v1.2.3`: Dependabot and
+Renovate update the commit and the comment together. Leave `version`
+empty.
+
+`ashrigg/inspect@v1` works too. It is shorter and moves to each new 1.x
+release by itself; a commit is the safer choice, because a tag can be
+moved. Neither fixes the vulnerability databases, which are always the
+current ones.
+
 ## Use: the policy check (Starter and above)
 
 The policy check is a paid feature of Ashrigg Inspect, from the
@@ -78,7 +92,7 @@ is never printed, in the log or in SARIF.
 
 | Input | Default | What |
 | :--- | :--- | :--- |
-| `version` | | The Ashrigg Inspect release to run: a tag such as `v1.0.1`, or `latest` (the newest release that is not a pre-release). Empty: the release the Action's ref names (`@v1.0.1` that release, `@v1` the highest v1 release that is not a pre-release; any other ref, `latest`). Its archive is checked against the release's `SHA256SUMS`. |
+| `version` | | The Ashrigg Inspect release to run: a tag such as `v1.0.2`, or `latest` (the newest release that is not a pre-release). Empty (recommended): the release this commit of the Action was published with, checked against the SHA-256 in the Action itself. Another release is checked against its own `SHA256SUMS`. |
 | `mode` | `audit` | `audit` (free, no license): the known vulnerabilities, failing at `fail-on`'s level. `check` (Starter and above): the policy check. |
 | `target` | `.` | What to audit or check: a directory, `oci:PATH`, an image reference, or an SBOM file. |
 | `fail-on` | `high` | Audit: fail at a finding of this level or above (`unknown`, `low`, `medium`, `high`, `critical`, `malicious`); empty only reports. |

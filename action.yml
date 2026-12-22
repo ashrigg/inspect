@@ -1,15 +1,15 @@
 # Generated from action/check/action.yml by scripts/release/marketplace-action.py: edit that, not this.
 name: Ashrigg Inspect audit and policy check
-description: >
-  Audits a project, an image (an OCI layout or a reference) or an SBOM file
-  for known vulnerabilities (mode audit, free: no license), or checks it
-  against an ashrigg-inspect policy (ashrigg-inspect.policy.yaml): vulnerabilities, licenses,
-  components, the image's base and the SBOM's minimum elements, with
-  exceptions and VEX documents (mode check, paid: needs a license). Writes
-  the result to the job summary and a SARIF file for code scanning (and,
-  for check, a JUnit file for test reports). Fails the step when the audit
-  finds a vulnerability at fail-on's level or the check fails, unless
-  warn-only.
+description: Audit projects, images, and SBOMs for known vulnerabilities (free), or check them against a policy (needs a license).
+# Audits a project, an image (an OCI layout or a reference) or an SBOM file
+# for known vulnerabilities (mode audit, free: no license), or checks it
+# against an ashrigg-inspect policy (ashrigg-inspect.policy.yaml): vulnerabilities, licenses,
+# components, the image's base and the SBOM's minimum elements, with
+# exceptions and VEX documents (mode check, paid: needs a license). Writes
+# the result to the job summary and a SARIF file for code scanning (and,
+# for check, a JUnit file for test reports). Fails the step when the audit
+# finds a vulnerability at fail-on's level or the check fails, unless
+# warn-only.
 inputs:
   mode:
     description: >
@@ -55,11 +55,11 @@ inputs:
     default: "true"
   version:
     description: >
-      Release of ashrigg-inspect to download (a tag such as v1.0.1, or `latest`,
+      Release of ashrigg-inspect to download (a tag such as v1.0.2, or `latest`,
       the newest release that is not a pre-release), its archive's SHA-256
-      checked against the release's SHA256SUMS. Empty: the release the action's
-      ref names (`@v1.0.1` that release, `@v1` the highest v1 release that is not
-      a pre-release); for any other ref, or a local `uses: ./`, `latest`.
+      checked against the release's SHA256SUMS. Empty: the release this commit
+      of the action was published with, checked against the SHA-256 in the
+      action itself, so a commit pin fixes the binary too.
     default: ""
   release-token:
     description: Token that can read the releases of the action's repository.
@@ -79,6 +79,14 @@ runs:
         ACTION_REPOSITORY: ${{ github.action_repository }}
         ACTION_PATH: ${{ github.action_path }}
         GH_TOKEN: ${{ inputs.release-token }}
+        # The release this commit of the action runs, and its files' SHA-256:
+        # written in when it is released. Empty in the source it is made from.
+        PINNED_RELEASE: v1.0.2
+        PINNED_SHA256: |
+          69d028e892f9830781047f31be59331808eee71ea17845d783da505b5b4c85de  ashrigg-inspect-1.0.2-aarch64-apple-darwin.tar.gz
+          6a7a5f85eddff283bb2a0ce86ddedf14c3836912e64a73adfdc540ea76791d30  ashrigg-inspect-1.0.2-aarch64-unknown-linux-musl.tar.gz
+          2eaa4a5c787e3c5c44655f8eba300eee9ba222a72329fe3804558bd0e51857a4  ashrigg-inspect-1.0.2-x86_64-apple-darwin.tar.gz
+          3d6583e8e97c307989e0b1eed0b00077352a06fcb0b84c155e3ea7d59be6d774  ashrigg-inspect-1.0.2-x86_64-unknown-linux-musl.tar.gz
       run: |
         bin="$RUNNER_TEMP/ashrigg-inspect-bin"
         mkdir -p "$bin"
@@ -96,10 +104,13 @@ runs:
         esac
         repo=${repo:-${ACTION_REPOSITORY:-$GITHUB_REPOSITORY}}
         if [ -n "$VERSION" ] && { ! [[ $VERSION =~ ^[A-Za-z0-9._+-]+$ ]] || [ "$VERSION" = source ]; }; then
-          echo "::error::The version input is a release tag such as v1.0.1, or latest"; exit 1
+          echo "::error::The version input is a release tag such as v1.0.2, or latest"; exit 1
         fi
         if [ -z "$VERSION" ]; then
-          if [[ $ref =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then VERSION=$ref
+          # The action's own release, whatever the ref (`@v1` too: that tag
+          # moves to each release's commit). Without one, by the ref.
+          if [ -n "$PINNED_RELEASE" ]; then VERSION=$PINNED_RELEASE
+          elif [[ $ref =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then VERSION=$ref
           elif [[ $ref =~ ^v[0-9]+$ ]]; then VERSION=major:$ref
           else VERSION=latest
           fi
@@ -152,14 +163,21 @@ runs:
           echo "ashrigg-inspect $tag from $repo"
           again gh release download "$tag" -R "$repo" -p "ashrigg-inspect-*-$target.tar.gz" -p SHA256SUMS -D "$release" --clobber \
             || { echo "::error::Cannot download the $target archive and SHA256SUMS of $repo's release $tag"; exit 1; }
+          # The action's own release is checked against the action's own
+          # SHA-256: a changed release cannot bring its own SHA256SUMS.
+          sumsof="the release's SHA256SUMS"
+          if [ -n "$PINNED_RELEASE" ] && [ "$tag" = "$PINNED_RELEASE" ]; then
+            printf '%s\n' "$PINNED_SHA256" > "$release/SHA256SUMS"
+            sumsof="the action"
+          fi
           [ -f "$release/SHA256SUMS" ] || { echo "::error::$repo's release $tag has no SHA256SUMS"; exit 1; }
           archive=$(cd "$release" && ls ashrigg-inspect-*-"$target".tar.gz 2> /dev/null) || { echo "::error::$repo's release $tag has no archive for $target"; exit 1; }
-          sums=$(grep -E "^[0-9a-f]{64}  $archive\$" "$release/SHA256SUMS") || { echo "::error::$archive is not in the release's SHA256SUMS"; exit 1; }
+          sums=$(grep -E "^[0-9a-f]{64}  $archive\$" "$release/SHA256SUMS") || { echo "::error::$archive is not in $sumsof"; exit 1; }
           # Compared by hand, not `sha256sum -c -`: macOS's own sha256sum
           # (BSD's) is not GNU's, and macOS before 15 has only shasum.
           got=$(cd "$release" && { sha256sum "$archive" 2>/dev/null || shasum -a 256 "$archive"; } | cut -d' ' -f1)
-          [ "$got" = "${sums%% *}" ] || { echo "::error::$archive does not match its SHA-256 in the release's SHA256SUMS"; exit 1; }
-          echo "$archive: OK"
+          [ "$got" = "${sums%% *}" ] || { echo "::error::$archive does not match its SHA-256 in $sumsof"; exit 1; }
+          echo "$archive: OK (SHA-256 from $sumsof)"
           tar -xzf "$release/$archive" -C "$release"
           install -m 0755 "$release/${archive%.tar.gz}/ashrigg-inspect" "$bin/ashrigg-inspect"
         fi
@@ -176,7 +194,7 @@ runs:
     - name: Restore the vulnerability copies
       id: restore
       if: inputs.cache != 'false'
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.copies.outputs.dir }}/osv
         key: ashrigg-inspect-osv-${{ runner.os }}-${{ steps.copies.outputs.day }}
@@ -237,10 +255,10 @@ runs:
     # Saved only from the default branch: every later job trusts what it restores.
     - name: Save the vulnerability copies
       if: always() && inputs.cache != 'false' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.copies.outputs.dir }}/osv
         key: ashrigg-inspect-osv-${{ runner.os }}-${{ steps.copies.outputs.day }}
 branding:
   icon: shield
-  color: blue
+  color: black
