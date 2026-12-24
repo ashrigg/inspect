@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: audit
-        uses: ashrigg/inspect@v1
+        uses: ashrigg/inspect@fb26af4c8a480a65fd915f0c852e017e33815407 # v1.0.3
         with:
           fail-on: high
       - if: always() && steps.audit.outputs.passed != ''
@@ -60,7 +60,7 @@ and never printed.
 
 ```yaml
       - id: check
-        uses: ashrigg/inspect@v1
+        uses: ashrigg/inspect@fb26af4c8a480a65fd915f0c852e017e33815407 # v1.0.3
         with:
           mode: check
           license: ${{ secrets.ASHRIGG_INSPECT_LICENSE }}
