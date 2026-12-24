@@ -55,7 +55,7 @@ inputs:
     default: "true"
   version:
     description: >
-      Release of ashrigg-inspect to download (a tag such as v1.0.2, or `latest`,
+      Release of ashrigg-inspect to download (a tag such as v1.0.3, or `latest`,
       the newest release that is not a pre-release), its archive's SHA-256
       checked against the release's SHA256SUMS. Empty: the release this commit
       of the action was published with, checked against the SHA-256 in the
@@ -81,12 +81,12 @@ runs:
         GH_TOKEN: ${{ inputs.release-token }}
         # The release this commit of the action runs, and its files' SHA-256:
         # written in when it is released. Empty in the source it is made from.
-        PINNED_RELEASE: v1.0.2
+        PINNED_RELEASE: v1.0.3
         PINNED_SHA256: |
-          69d028e892f9830781047f31be59331808eee71ea17845d783da505b5b4c85de  ashrigg-inspect-1.0.2-aarch64-apple-darwin.tar.gz
-          6a7a5f85eddff283bb2a0ce86ddedf14c3836912e64a73adfdc540ea76791d30  ashrigg-inspect-1.0.2-aarch64-unknown-linux-musl.tar.gz
-          2eaa4a5c787e3c5c44655f8eba300eee9ba222a72329fe3804558bd0e51857a4  ashrigg-inspect-1.0.2-x86_64-apple-darwin.tar.gz
-          3d6583e8e97c307989e0b1eed0b00077352a06fcb0b84c155e3ea7d59be6d774  ashrigg-inspect-1.0.2-x86_64-unknown-linux-musl.tar.gz
+          b497406113d600cea6f39516f587a9af4b8b224a3e02e25c9e7400dc40659933  ashrigg-inspect-1.0.3-aarch64-apple-darwin.tar.gz
+          000d5afe1ac3dacbb2accfd2d468c01dae65b677ebbdb5222196fcf74fe11417  ashrigg-inspect-1.0.3-aarch64-unknown-linux-musl.tar.gz
+          6571aee36fc65db3cdcb7b4feec1ab164929dea80470c5b32aa3b267d5d03840  ashrigg-inspect-1.0.3-x86_64-apple-darwin.tar.gz
+          92fce43b7c52b4306a0d337196244773de5e90dfb3d7d7f8ae1062563a90dcd8  ashrigg-inspect-1.0.3-x86_64-unknown-linux-musl.tar.gz
       run: |
         bin="$RUNNER_TEMP/ashrigg-inspect-bin"
         mkdir -p "$bin"
@@ -104,7 +104,7 @@ runs:
         esac
         repo=${repo:-${ACTION_REPOSITORY:-$GITHUB_REPOSITORY}}
         if [ -n "$VERSION" ] && { ! [[ $VERSION =~ ^[A-Za-z0-9._+-]+$ ]] || [ "$VERSION" = source ]; }; then
-          echo "::error::The version input is a release tag such as v1.0.2, or latest"; exit 1
+          echo "::error::The version input is a release tag such as v1.0.3, or latest"; exit 1
         fi
         if [ -z "$VERSION" ]; then
           # The action's own release, whatever the ref (`@v1` too: that tag
